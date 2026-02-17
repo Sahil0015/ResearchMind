@@ -1,4 +1,4 @@
-# PaperMind
+# PaperMind - Updates coming
 
 An advanced RAG (Retrieval-Augmented Generation) application for reading, analyzing, and critiquing research papers.
 

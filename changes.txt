@@ -1,0 +1,718 @@
+================================================================================
+ PAPERMIND — CHANGES LOG
+ What was changed and why (from the original project to the new architecture)
+================================================================================
+
+OVERVIEW
+--------
+The entire project was restructured from a collection of disconnected tutorial-
+style scripts into a unified, production-grade RAG + Multi-Agent system. Every
+file was either rewritten or replaced.
+
+================================================================================
+1. ARCHITECTURE — Complete Restructure
+================================================================================
+
+BEFORE:
+  - 4 separate apps (deepseek_ollama_app.py, phidata_agent_app.py,
+    smolagents_rag.py, rag_pipeline/) each reimplementing the same logic
+  - No shared infrastructure between apps
+  - Tight coupling: retrieval happened inside prompt construction
+  - No clear interface between pipeline stages
+
+AFTER:
+  - Single unified pipeline (papermind/pipeline/rag_pipeline.py)
+    with pluggable stages: Ingest → Chunk → Embed → Index → Retrieve → 
+    Rerank → Generate
+  - Clean separation of concerns: each module has ONE job
+  - Dependency injection: settings passed via constructor, not hardcoded
+  - RAGPipeline class with lazy initialization and resource caching
+
+FILES REMOVED:
+  - config.py (raw dict with hardcoded Windows path)
+  - deepseek_ollama_app.py (Ollama-based, separate from main pipeline)
+  - phidata_agent_app.py (Phidata agent, different framework)
+  - smolagents_rag.py (SmolAgents, yet another framework)
+  - rag_pipeline/ (entire directory — logic merged into papermind/)
+    - chunking.py, embedding_model.py, llm.py, pdf_loader.py,
+      process_paper.py, prompt.py, rag_cli.py, reranker.py,
+      streamlit_app.py, vector_store.py
+
+================================================================================
+2. NEW PROJECT STRUCTURE
+================================================================================
+
+PaperMind/
+├── papermind/                  # Core Python package
+│   ├── core/                   # Config, logging, exceptions, schemas
+│   │   ├── config.py           # Pydantic BaseSettings (replaces raw dict)
+│   │   ├── logging.py          # Structured logging (replaces print())
+│   │   ├── exceptions.py       # Custom exception hierarchy
+│   │   └── schemas.py          # Typed data models for pipeline stages
+│   ├── ingestion/              # PDF loading and chunking
+│   │   ├── pdf_loader.py       # PDF validation and loading
+│   │   └── chunking.py         # Text/table/image chunking
+│   ├── retrieval/              # Search and ranking
+│   │   ├── embedding.py        # HuggingFace embedding model (cached)
+│   │   ├── vector_store.py     # FAISS + BM25 hybrid retriever
+│   │   └── reranker.py         # Cohere cross-encoder reranker
+│   ├── generation/             # LLM inference
+│   │   ├── llm_client.py       # Groq LLM client (cached)
+│   │   └── prompts.py          # Versioned prompt registry
+│   ├── agents/                 # Multi-agent orchestration
+│   │   ├── tools.py            # CrewAI PaperQueryTool
+│   │   └── crew.py             # 3-agent crew (Analyst, Methodologist, Critic)
+│   ├── evaluation/             # RAG evaluation framework
+│   │   └── evaluator.py        # Retrieval + faithfulness metrics
+│   ├── pipeline/               # Main orchestrator
+│   │   └── rag_pipeline.py     # RAGPipeline class (single entry point)
+│   └── tracing/                # Observability
+│       └── langsmith.py        # LangSmith tracing setup
+├── apps/                       # Application entry points
+│   ├── streamlit_app.py        # Streamlit frontend
+│   └── api.py                  # FastAPI REST API
+├── tests/                      # Unit tests
+│   └── test_pipeline.py        # Tests for config, schemas, prompts, eval
+├── papers/                     # PDF storage directory
+├── .env.example                # Environment variable template
+├── pyproject.toml              # Modern Python packaging
+├── Makefile                    # Common development commands
+├── Dockerfile                  # Multi-stage Docker build
+├── docker-compose.yml          # Streamlit + API services
+├── changes.txt                 # This file
+└── README.md                   # Project documentation
+
+================================================================================
+3. CONFIGURATION — Pydantic BaseSettings
+================================================================================
+
+BEFORE:
+  - config.py: raw Python dict with hardcoded path (D:\my_folders\...)
+  - constants.py: gitignored file with API keys
+  - dotenv loaded inconsistently across files
+  - Different chunk sizes in different files (500, 1000, no overlap, 50% overlap)
+
+AFTER:
+  - papermind/core/config.py: Pydantic BaseSettings class
+  - All config loaded from environment variables with .env support
+  - Type validation (temperature bounded 0-2, chunk_size > 0, etc.)
+  - Single source of truth — no more conflicting parameters
+  - .env.example template for new developers
+  - apply_env_vars() pushes settings to os.environ for LangChain/Cohere
+
+================================================================================
+4. LOGGING — Structured Logging Replaces print()
+================================================================================
+
+BEFORE:
+  - print() statements everywhere (30+ instances)
+  - print(text) dumping entire documents to stdout
+  - print(table_text) printing every extracted table
+  - No way to filter, disable, or redirect output
+
+AFTER:
+  - papermind/core/logging.py: setup_logger() factory
+  - Hierarchical loggers: papermind.ingestion, papermind.retrieval, etc.
+  - Severity levels: DEBUG, INFO, WARNING, ERROR
+  - Contextual messages: which file, which stage, how many chunks
+  - Optional file-based logging for production
+
+================================================================================
+5. ERROR HANDLING — Custom Exception Hierarchy
+================================================================================
+
+BEFORE:
+  - Bare except clauses catching and printing errors as strings
+  - results[q] = f"Error: {e}" — errors stored as strings
+  - No way to distinguish error types programmatically
+
+AFTER:
+  - papermind/core/exceptions.py: 8 exception classes
+  - IngestionError, EmbeddingError, RetrievalError, RerankingError,
+    GenerationError, AgentError, ConfigurationError, EvaluationError
+  - Each maps to a pipeline stage for targeted handling
+  - Errors propagate with __cause__ chain (raise ... from e)
+
+================================================================================
+6. DATA FLOW — Typed Pydantic Schemas
+================================================================================
+
+BEFORE:
+  - Raw strings and dicts passed between functions
+  - No way to inspect what data flows between stages
+  - process_paper() returns a dict of {question: answer_string}
+
+AFTER:
+  - papermind/core/schemas.py: typed models for every stage
+  - DocumentChunk, RetrievedDocument, GenerationResult, AnalysisResult,
+    IngestResult, EvalMetrics, QueryRequest, UploadResponse
+  - Every pipeline stage has typed inputs and outputs
+  - ChunkType enum: TEXT, TABLE, IMAGE_OCR for content-type awareness
+
+================================================================================
+7. LLM — Groq via langchain-groq
+================================================================================
+
+BEFORE:
+  - llm.py used llama-index Groq client
+  - deepseek_ollama_app.py used OllamaLLM
+  - phidata_agent_app.py used phi.model.groq.Groq
+  - Three different LLM clients for the same task
+
+AFTER:
+  - papermind/generation/llm_client.py: single ChatGroq client
+  - Singleton caching (model loaded once, reused across calls)
+  - generate_response() separates retrieval from generation
+  - System/user message pattern instead of raw string prompts
+
+================================================================================
+8. PROMPTS — Versioned Prompt Registry
+================================================================================
+
+BEFORE:
+  - Prompts scattered as f-strings, inline templates, class docstrings
+  - No versioning, no tracking, no A/B testing capability
+  - get_prompt() function mixed retrieval INTO prompt formatting
+
+AFTER:
+  - papermind/generation/prompts.py: PromptTemplate dataclass registry
+  - Each prompt has: name, version, system_prompt, user_template, description
+  - Prompt formatting separated from retrieval
+  - Three default prompts: paper_qa, paper_analysis, faithfulness_eval
+  - Extensible: register_prompt() for custom prompt versions
+
+================================================================================
+9. AGENTS — CrewAI Multi-Agent System
+================================================================================
+
+BEFORE:
+  - smolagents_rag.py: 2 agents (RAG + Web) with hardcoded query
+  - phidata_agent_app.py: single Phidata agent
+  - No planning, no feedback loops, no reasoning structure
+
+AFTER:
+  - papermind/agents/crew.py: 3 specialized CrewAI agents
+    1. Research Analyst — extracts contributions and findings
+    2. Methodology Expert — evaluates experimental design
+    3. Critical Reviewer — identifies limitations (uses context from agents 1+2)
+  - papermind/agents/tools.py: PaperQueryTool wrapping the reranker
+  - Sequential process: each agent builds on previous agents' output
+  - All agents use Groq via CrewAI's LLM abstraction
+
+================================================================================
+10. EVALUATION — RAG Evaluation Framework (NEW)
+================================================================================
+
+BEFORE: No evaluation of any kind.
+
+AFTER:
+  - papermind/evaluation/evaluator.py: RAGEvaluator class
+  - Retrieval metrics: Hit Rate, Mean Reciprocal Rank (MRR)
+  - Generation metrics: Faithfulness via LLM-as-judge (Groq)
+  - run_eval_suite() for batch evaluation on golden QA pairs
+  - Tests verify metric calculations
+
+================================================================================
+11. TRACING — LangSmith Integration (NEW)
+================================================================================
+
+BEFORE: No tracing, no observability, no token tracking.
+
+AFTER:
+  - papermind/tracing/langsmith.py: setup_tracing() and get_tracing_status()
+  - Environment variable configuration for LangSmith
+  - Automatic tracing of ALL LangChain operations:
+    - Token usage per LLM call
+    - Latency per pipeline stage
+    - Input/output pairs for debugging
+  - Tracing status shown in Streamlit sidebar
+
+================================================================================
+12. FRONTEND — Streamlit App (Rewritten)
+================================================================================
+
+BEFORE:
+  - rag_pipeline/streamlit_app.py: monolithic file with local imports
+  - process_paper() defined twice (in process_paper.py AND streamlit_app.py)
+  - API keys set via os.environ in the UI code
+  - werkzeug dependency for secure_filename
+
+AFTER:
+  - apps/streamlit_app.py: clean Streamlit app using RAGPipeline
+  - Sidebar: API keys, model selection, chunking config, tracing status
+  - Two tabs: Multi-Agent Analysis | Chat with Paper
+  - Chat has source citation (page number, content type)
+  - Session state management for pipeline caching
+  - No duplicate code — everything goes through RAGPipeline
+
+================================================================================
+13. API — FastAPI REST Endpoints (NEW)
+================================================================================
+
+BEFORE: flask in requirements.txt but no Flask app existed.
+
+AFTER:
+  - apps/api.py: FastAPI application with 4 endpoints:
+    - GET  /health         — health check
+    - POST /papers/upload  — upload and index a PDF
+    - POST /papers/query   — query the paper
+    - POST /papers/analyze — run multi-agent analysis
+  - Typed request/response models (Pydantic)
+  - Proper error handling with HTTP status codes
+
+================================================================================
+14. INFRASTRUCTURE — Docker, Makefile, pyproject.toml (NEW)
+================================================================================
+
+BEFORE:
+  - requirements.txt: 35+ packages, no pinning, duplicates, unused packages
+  - No Docker, no Makefile, no pyproject.toml
+
+AFTER:
+  - pyproject.toml: modern Python packaging with dependency groups
+    - Core dependencies (always installed)
+    - [ocr] optional: PyMuPDF, pytesseract, Pillow
+    - [dev] optional: pytest, ruff
+  - Dockerfile: multi-stage build (builder + slim runtime)
+  - docker-compose.yml: Streamlit + FastAPI services
+  - Makefile: setup, test, lint, run-streamlit, run-api, docker commands
+
+================================================================================
+15. TESTING — Unit Tests (NEW)
+================================================================================
+
+BEFORE: pytest in requirements.txt but zero test files.
+
+AFTER:
+  - tests/test_pipeline.py: unit tests covering:
+    - Settings defaults and overrides
+    - Settings validation (temperature bounds)
+    - Schema creation and field types
+    - Prompt registry (default prompts, custom registration, formatting)
+    - PDF validation (nonexistent file, non-PDF file)
+    - Evaluation metrics (perfect scores, no matches, rank-2 MRR)
+    - Faithfulness eval without LLM (error handling)
+
+================================================================================
+16. RESOURCE MANAGEMENT — Singleton Caching
+================================================================================
+
+BEFORE:
+  - Embedding model reloaded on every pipeline invocation
+  - LLM client recreated on every call
+  - No caching of any kind
+
+AFTER:
+  - Module-level singleton caching for:
+    - Embedding model (papermind/retrieval/embedding.py)
+    - Groq LLM client (papermind/generation/llm_client.py)
+  - RAGPipeline uses lazy properties (@property) for deferred initialization
+  - clear_*_cache() functions for testing/model switching
+  - Pipeline.reset() clears pipeline state while preserving model caches
+
+================================================================================
+SUMMARY
+================================================================================
+
+Files removed:    10 (4 app scripts + 6 pipeline modules)
+Files created:    30 (package modules + apps + tests + config)
+Test functions:   13
+API endpoints:     4
+CrewAI agents:     3
+Prompt versions:   3
+Exception types:   8
+
+Key technology decisions:
+  - LLM:        Groq API (llama-3.3-70b-versatile) via langchain-groq
+  - Agents:     CrewAI (3 agents, sequential process)
+  - Embeddings: HuggingFace sentence-transformers/all-MiniLM-L6-v2
+  - Retrieval:  FAISS (dense) + BM25 (sparse) ensemble → Cohere reranker
+  - Tracing:    LangSmith (automatic LangChain instrumentation)
+  - Frontend:   Streamlit (basic UI)
+  - API:        FastAPI
+  - Config:     Pydantic BaseSettings with .env support
+
+
+================================================================================
+================================================================================
+ PHASE 2 — DECOUPLED ARCHITECTURE (Backend / Frontend Separation)
+================================================================================
+================================================================================
+
+================================================================================
+17. ARCHITECTURE — Decoupled Backend + Frontend
+================================================================================
+
+BEFORE:
+  - Monolithic structure: papermind/ package, apps/, tests/ all at root
+  - Streamlit app imported papermind modules directly (tight coupling)
+  - FastAPI app (apps/api.py) existed but was a secondary entry point
+  - Single requirements.txt with ALL dependencies (heavy for frontend)
+  - Single Dockerfile serving both Streamlit and API
+
+AFTER:
+  - Two independent deployable services: backend/ and frontend/
+  - Frontend has ZERO imports from backend (pure HTTP client)
+  - Each service has its own requirements.txt, Dockerfile, .env.example
+  - Frontend only needs: streamlit + requests (lightweight)
+  - Backend exposes REST API via FastAPI; frontend consumes it
+  - Designed for separate Render Web Service deployment
+
+================================================================================
+18. NEW PROJECT STRUCTURE (Decoupled)
+================================================================================
+
+PaperMind/
+├── backend/
+│   ├── main.py                 # FastAPI app with CORS, 6 REST endpoints
+│   ├── requirements.txt        # All ML/RAG dependencies
+│   ├── Dockerfile              # Multi-stage build, exposes port 8000
+│   ├── .env.example            # Backend environment variables
+│   ├── papermind/              # Core Python package (unchanged)
+│   │   ├── core/               # config, logging, exceptions, schemas
+│   │   ├── ingestion/          # pdf_loader, chunking
+│   │   ├── retrieval/          # embedding, vector_store, reranker
+│   │   ├── generation/         # llm_client, prompts
+│   │   ├── agents/             # tools, crew (CrewAI)
+│   │   ├── evaluation/         # evaluator
+│   │   ├── pipeline/           # rag_pipeline (main orchestrator)
+│   │   └── tracing/            # langsmith
+│   └── tests/
+│       └── test_pipeline.py
+├── frontend/
+│   ├── app.py                  # Streamlit app (pure HTTP client)
+│   ├── requirements.txt        # Minimal: streamlit + requests
+│   ├── Dockerfile              # Simple single-stage, exposes port 8501
+│   └── .env.example            # BACKEND_URL only
+├── docker-compose.yml          # 2-service orchestration
+├── Makefile                    # install/run/test/docker commands
+├── README.md                   # Full documentation with deploy guide
+├── changes.txt                 # This file
+├── LICENSE
+└── papers/
+
+================================================================================
+19. BACKEND — FastAPI REST API (backend/main.py)
+================================================================================
+
+BEFORE:
+  - apps/api.py: 4 endpoints, imported papermind directly
+  - No CORS configuration
+  - No runtime configuration endpoint
+
+AFTER:
+  - backend/main.py: FastAPI app with CORSMiddleware (allow_origins=["*"])
+  - 6 endpoints:
+    - GET  /health     — Health check with pipeline status
+    - POST /configure  — Accept API keys + settings from frontend at runtime
+    - POST /upload     — Upload PDF as multipart/form-data, ingest into pipeline
+    - POST /query      — Query the paper with a question (JSON body)
+    - POST /analyze    — Run multi-agent analysis (300s timeout)
+    - POST /reset      — Clear pipeline state
+  - ConfigureRequest model: groq_api_key, cohere_api_key, langsmith_api_key,
+    model_name, chunk_size, chunk_overlap, top_k, temperature
+  - Pipeline created dynamically on /configure, stored as module-level global
+  - Proper error handling with HTTPException (400, 500)
+
+================================================================================
+20. FRONTEND — Streamlit HTTP Client (frontend/app.py)
+================================================================================
+
+BEFORE:
+  - apps/streamlit_app.py: directly imported RAGPipeline, Settings, etc.
+  - Required ALL backend dependencies installed
+  - Tightly coupled to backend module structure
+
+AFTER:
+  - frontend/app.py: ZERO backend imports
+  - Uses Python `requests` library for all backend communication
+  - Helper functions: api_get(), api_post() for HTTP calls
+  - BACKEND_URL configurable via environment variable (default: http://localhost:8000)
+  - Streamlit secrets integration for cloud deployment
+  - Session state management: configured, ingested, analysis_result, chat_history
+  - Error handling with user-friendly messages for connection failures
+  - Same UI flow: sidebar config → upload → analysis tab / chat tab
+
+================================================================================
+21. DEPLOYMENT — Render (2 Separate Web Services)
+================================================================================
+
+BEFORE: Single Streamlit Cloud deployment.
+
+AFTER:
+  - Backend: Render Web Service (Docker or native Python)
+    - Build: pip install -r requirements.txt
+    - Start: uvicorn main:app --host 0.0.0.0 --port 8000
+    - Env vars: GROQ_API_KEY, COHERE_API_KEY, LANGSMITH_API_KEY
+  - Frontend: Render Web Service (Docker or native Python)
+    - Build: pip install -r requirements.txt
+    - Start: streamlit run app.py --server.port 8501 --server.address 0.0.0.0
+    - Env vars: BACKEND_URL=https://<backend-service>.onrender.com
+  - Docker Compose for local development (both services in one command)
+
+================================================================================
+22. INFRASTRUCTURE CHANGES
+================================================================================
+
+FILES REMOVED:
+  - papermind/ (moved to backend/papermind/)
+  - apps/ (replaced by backend/main.py + frontend/app.py)
+  - tests/ (moved to backend/tests/)
+  - pyproject.toml (replaced by per-service requirements.txt)
+  - .env.example (replaced by backend/.env.example + frontend/.env.example)
+  - Dockerfile (replaced by backend/Dockerfile + frontend/Dockerfile)
+  - Old docker-compose.yml (replaced with 2-service version)
+
+FILES CREATED:
+  - backend/main.py (FastAPI app)
+  - backend/requirements.txt (heavy ML deps)
+  - backend/Dockerfile (multi-stage)
+  - backend/.env.example
+  - frontend/app.py (pure HTTP client)
+  - frontend/requirements.txt (minimal)
+  - frontend/Dockerfile (simple)
+  - frontend/.env.example
+  - docker-compose.yml (2-service)
+  - Makefile (updated commands)
+  - README.md (full rewrite)
+
+================================================================================
+SUMMARY (Phase 2)
+================================================================================
+
+Services:              2 (backend + frontend)
+Backend endpoints:     6
+Frontend dependencies: 2 (streamlit, requests)
+Backend dependencies:  20+ (ML/RAG stack)
+Docker services:       2 (backend:8000, frontend:8501)
+Deployment target:     Render (2 Web Services)
+
+
+================================================================================
+PHASE 3 — Pinecone Integration + Production Bug Fixes
+================================================================================
+
+PROBLEMS FIXED
+--------------
+Fix #1 — Global mutable state (multi-user collision):
+  BEFORE: global _pipeline variable shared across all requests
+  AFTER:  _sessions: Dict[str, RAGPipeline] keyed by X-Session-ID header
+          Each browser tab gets an isolated pipeline instance with TTL=7200s
+
+Fix #2 — Blocking async handlers (server freezes under load):
+  BEFORE: async def endpoints calling blocking pipeline methods directly
+  AFTER:  await run_in_threadpool(pipeline.method, ...) in every endpoint
+          Keeps the event loop free while CPU/IO operations run in threadpool
+
+Fix #3 — Silent configure bug (key changes ignored):
+  BEFORE: if not st.session_state.configured: send once, never again
+  AFTER:  MD5 hash of config dict; re-send whenever hash changes
+          Also resets ingestion state if keys change mid-session
+
+Fix #4 — 30-second timeout on /analyze:
+  BEFORE: single blocking POST /analyze with 300s timeout (fails on Render)
+  AFTER:  POST /analyze → asyncio.create_task + immediate job_id response
+          GET /analyze/{job_id} polled by frontend every 4 seconds
+
+Fix #5 — Attention.pdf committed to git:
+  papers/Attention.pdf (2.2 MB) was tracked despite .gitignore having papers/*.pdf
+  FIX: run git rm --cached papers/Attention.pdf then commit
+
+PINECONE MIGRATION (FAISS → Pinecone Serverless)
+-------------------------------------------------
+WHY: FAISS is in-memory and ephemeral — vectors lost on every restart.
+     Pinecone Serverless persists vectors, enables namespace-per-session
+     isolation, and requires zero RAM overhead (cloud-hosted).
+
+backend/papermind/retrieval/vector_store.py — FULL REWRITE:
+  - Removed: faiss, langchain-community FAISS, torch
+  - Added: pinecone.Pinecone, pinecone.ServerlessSpec, langchain_pinecone.PineconeVectorStore
+  - Index: "papermind" (auto-created if missing), dimension=1024, cosine metric
+  - Spec: ServerlessSpec(cloud="aws", region="us-east-1") — free tier
+  - Namespace: session_id — each browser tab is fully isolated
+  - Hybrid: PineconeVectorStore (60%) + BM25Retriever (40%) → EnsembleRetriever
+
+backend/papermind/core/config.py:
+  - Added: pinecone_api_key, pinecone_index_name = "papermind"
+  - Renamed: faiss_top_k → vector_top_k (10), faiss_weight → vector_weight (0.6)
+  - Added: bm25_weight = 0.4
+  - Removed: embedding_device, normalize_embeddings (no local models)
+  - apply_env_vars() now exports PINECONE_API_KEY to os.environ
+
+backend/requirements.txt:
+  - Removed: faiss-cpu, torch, sentence-transformers, langchain-huggingface
+  - Added: pinecone>=3.0.0, langchain-pinecone>=0.2.0
+
+backend/.env.example:
+  - Added PINECONE_API_KEY and PINECONE_INDEX_NAME fields
+
+backend/papermind/pipeline/rag_pipeline.py:
+  - ingest() now accepts namespace: str parameter (passed as session_id)
+  - build_vector_store() call uses new param names (vector_top_k, vector_weight)
+
+backend/main.py — FULL REWRITE:
+  - Session management: _sessions dict + _session_timestamps + SESSION_TTL=7200
+  - Async: all endpoints use run_in_threadpool for blocking ops
+  - Background jobs: _analyze_jobs dict, asyncio.create_task, polling endpoints
+  - ConfigureRequest: added pinecone_api_key field
+  - New endpoints: GET /analyze/{job_id} for polling
+
+frontend/app.py — MAJOR UPDATES:
+  - Added: uuid, time, hashlib, json imports
+  - Session ID: uuid4 generated once per browser tab, sent as X-Session-ID header
+  - api_get/api_post: added optional headers= parameter
+  - Sidebar: added Pinecone API key field (pinecone_key)
+  - configure_backend(): hash-based re-send, resets session if keys change
+  - render_analysis_tab(): polling pattern (POST → job_id → GET polling loop)
+  - render_upload_section(): passes session headers
+  - main(): builds headers dict, validates pinecone_key, passes headers everywhere
+
+backend/tests/test_pipeline.py:
+  - assert settings.faiss_weight → assert settings.vector_weight == 0.6
+
+README.md:
+  - All FAISS references replaced with Pinecone Serverless
+  - Architecture diagram updated, tech stack table updated
+  - Design decisions section updated
+  - Roadmap: marked Pinecone as complete
+
+================================================================================
+SUMMARY (Phase 3)
+================================================================================
+
+Vector store:          Pinecone Serverless (was FAISS in-memory)
+Session isolation:     per browser tab via X-Session-ID + Pinecone namespace
+Async model:           run_in_threadpool + background job + polling
+Configure behavior:    hash-based diff (only re-sends when changed)
+New env vars:          PINECONE_API_KEY, PINECONE_INDEX_NAME
+Deployment target:     Railway (recommended — no HTTP timeout, $5/month credit)
+
+
+================================================================================
+PHASE 4: STRUCTURED OUTPUTS + CITATION GROUNDING (February 2026)
+================================================================================
+
+--------------------------------------------------------------------------------
+4.1 STRUCTURED JSON OUTPUTS (SCHEMA-VALIDATED)
+--------------------------------------------------------------------------------
+
+BEFORE:
+  - Agents returned free-form text strings
+  - No programmatic access to individual findings
+  - Difficult to render structured UI components
+  - No validation of output format
+
+AFTER:
+  - New Pydantic models for structured analysis:
+    * AnalysisOutput: contributions, methods, datasets, results, limitations,
+      future_work, citations (all as List[str])
+    * AgentContributionsOutput: research_question, contributions, main_findings
+    * AgentMethodologyOutput: approach_description, methods, datasets, metrics
+    * AgentCritiqueOutput: stated/unstated limitations, critique_points
+    * CitedClaim: claim text + list of supporting chunk_ids
+  - JSON parsing layer with automatic retry:
+    * extract_json_from_text(): handles markdown code blocks, embedded JSON
+    * parse_json_output(): validates against Pydantic schema
+    * get_repair_prompt(): generates LLM prompt to fix malformed JSON
+    * parse_json_output_sync(): synchronous parsing with optional repair
+  - Agent prompts now require strict JSON output format
+  - Crew.py parses each agent's output into typed models
+  - AnalysisResult now includes structured_output field
+
+FILES CHANGED:
+  - backend/papermind/core/schemas.py: New models added
+  - backend/papermind/generation/json_parser.py: NEW FILE
+  - backend/papermind/generation/__init__.py: Export new functions
+  - backend/papermind/agents/crew.py: Updated prompts + parsing
+  - backend/papermind/core/exceptions.py: Added ParsingError
+  - backend/main.py: Include structured_output in API response
+  - frontend/app.py: Display structured output in UI cards
+
+QA IMPACT:
+  - Analysis outputs are now machine-readable
+  - UI can render findings as bulleted lists, cards
+  - Future: easy to compare analyses across papers
+
+--------------------------------------------------------------------------------
+4.2 CITATION + EVIDENCE GROUNDING
+--------------------------------------------------------------------------------
+
+BEFORE:
+  - Retrieved chunks had no unique identifiers
+  - Agents could make claims without traceable evidence
+  - UI showed sources but couldn't link to specific claims
+
+AFTER:
+  - Every chunk gets a unique chunk_id (e.g., "chunk_0", "chunk_15")
+  - Chunks tagged with section_title via heuristic detection
+  - Agent prompts require citing chunk_ids for every claim
+  - Retrieved documents include chunk_id + section_title in response
+  - UI displays chunk_ids in source citations
+  - CitedClaim model links claims to supporting chunk_ids
+
+FILES CHANGED:
+  - backend/papermind/ingestion/chunking.py:
+    * Added _generate_chunk_id() helper
+    * Added _detect_section_title() heuristic
+    * All chunks now have chunk_id + section_title metadata
+  - backend/papermind/retrieval/vector_store.py: chunk_id preserved
+  - backend/papermind/pipeline/rag_pipeline.py:
+    * retrieve() returns chunk_id + section_title in RetrievedDocument
+    * query() includes chunk_id in context formatting
+  - backend/papermind/agents/tools.py:
+    * PaperQueryTool returns chunk_id in retrieval output
+    * Updated tool description to explain citation requirements
+  - backend/papermind/generation/prompts.py:
+    * paper_qa v1 updated to request chunk_id citations
+    * paper_qa v2 added with stricter citation requirements
+  - backend/main.py:
+    * QueryResponse includes chunk_ids field
+    * Sources include chunk_id + section_title
+  - frontend/app.py:
+    * Chat sources display [chunk_id] instead of "Source N"
+    * Analysis shows supporting evidence chunk_ids
+
+QA IMPACT:
+  - Every claim is traceable to source document
+  - Users can verify AI-generated findings
+  - Evaluation can measure citation accuracy
+
+--------------------------------------------------------------------------------
+4.3 UPDATED AGENT PROMPTS
+--------------------------------------------------------------------------------
+
+Research Analyst:
+  - Now outputs JSON with research_question, contributions, main_findings
+  - Each contribution/finding includes supporting_chunks list
+  - Backstory updated to emphasize citation requirements
+
+Methodology Expert:
+  - Now outputs JSON with methods, datasets, metrics, baselines
+  - Methods include supporting_chunks for traceability
+  - Expected output specifies exact JSON structure
+
+Critical Reviewer:
+  - Now outputs JSON with stated/unstated limitations, critique_points
+  - critique_points field ready for reflective multi-agent loop (Step 3)
+  - future_directions as structured list
+
+--------------------------------------------------------------------------------
+4.4 NEW TEST FILE
+--------------------------------------------------------------------------------
+
+backend/tests/test_json_parser.py:
+  - TestExtractJsonFromText: markdown code blocks, direct JSON, nested objects
+  - TestParseJsonOutput: valid/invalid schemas, contributions/methodology/critique
+  - TestGetRepairPrompt: error message inclusion, schema inclusion
+  - TestMergeStructuredOutputs: merging all agents, handling None outputs
+
+================================================================================
+SUMMARY (Phase 4)
+================================================================================
+
+Structured outputs:    AnalysisOutput with schema-validated JSON
+Citation grounding:    chunk_id + section_title on every chunk
+JSON parsing:          extract → validate → repair loop
+Agent prompts:         Strict JSON format with citation requirements
+UI updates:            Structured cards + chunk_id source display
+New files:             generation/json_parser.py, tests/test_json_parser.py

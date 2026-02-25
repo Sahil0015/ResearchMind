@@ -1,39 +1,53 @@
-lancedb 
-tantivy 
-pypdf 
-sqlalchemy
-phidata
-streamlit
-sentence-transformers
-langchain
-langchain-community
-smolagents
+# ── PaperMind — Combined Requirements (backend + frontend) ───────────────────
+# For local development. Production uses separate backend/ and frontend/ files.
+
+# ── Core ──────────────────────────────────────────────────────────────────────
+pydantic>=2.0
+pydantic-settings>=2.0
+python-dotenv>=1.0
+
+# ── LLM & Agents ──────────────────────────────────────────────────────────────
+langchain>=1.0.0
+langchain-classic>=0.0.1
+langchain-community>=0.3.0
+langchain-core>=0.3.0
+langchain-groq>=0.2.0
+langchain-cohere>=0.3.0
+crewai>=0.80.0
 litellm
-datasets
-chromadb
-faiss-cpu
-#faiss-gpu
-pypdf
-langchain_huggingface
-langchain_aws
-transformers>=4.48.0
-pytest
-boto3
-praisonaiagents[knowledge]
-ollama
-qdrant-client
-langchain_ollama
-pdfplumber
-langchain-google-vertexai
-llama-index
-llama-index-llms-groq
-groq
-rank_bm25
-cohere
-langchain-cohere
-flask
-langchain-unstructured
-PyMuPDF
-pytesseract
-Pillow
-tesseract
+groq>=0.11.0
+# Pin jiter to a prebuilt-wheel version — prevents pip backtracking into
+# old instructor versions that try to compile jiter from source (needs Rust)
+jiter>=0.6.1
+
+# ── Vector Store & Retrieval ─────────────────────────────────────────────────
+pinecone>=3.0.0
+langchain-pinecone>=0.2.0
+cohere>=5.0.0
+rank-bm25>=0.2.2
+
+# ── PDF Processing ────────────────────────────────────────────────────────────
+pypdf>=4.0.0
+pdfplumber>=0.11.0
+
+# ── OCR (requires tesseract-ocr system binary) ───────────────────────────────
+PyMuPDF>=1.24.0
+Pillow>=10.0
+pytesseract>=0.3.10
+
+# ── Tracing ───────────────────────────────────────────────────────────────────
+langsmith>=0.1.0
+
+# ── API Server ────────────────────────────────────────────────────────────────
+fastapi>=0.115.0
+uvicorn>=0.30.0
+python-multipart>=0.0.9
+starlette>=0.40.0
+
+# ── Frontend ──────────────────────────────────────────────────────────────────
+streamlit>=1.38.0
+requests>=2.31.0
+
+# ── Dev / Testing ─────────────────────────────────────────────────────────────
+pytest>=8.0.0
+pytest-cov>=5.0.0

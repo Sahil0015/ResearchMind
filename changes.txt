@@ -1,5 +1,5 @@
-================================================================================
- PAPERMIND — CHANGES LOG
+﻿================================================================================
+ RESEARCHMIND — CHANGES LOG
  What was changed and why (from the original project to the new architecture)
 ================================================================================
 
@@ -21,7 +21,7 @@ BEFORE:
   - No clear interface between pipeline stages
 
 AFTER:
-  - Single unified pipeline (papermind/pipeline/rag_pipeline.py)
+  - Single unified pipeline (researchmind/pipeline/rag_pipeline.py)
     with pluggable stages: Ingest → Chunk → Embed → Index → Retrieve → 
     Rerank → Generate
   - Clean separation of concerns: each module has ONE job
@@ -33,7 +33,7 @@ FILES REMOVED:
   - deepseek_ollama_app.py (Ollama-based, separate from main pipeline)
   - phidata_agent_app.py (Phidata agent, different framework)
   - smolagents_rag.py (SmolAgents, yet another framework)
-  - rag_pipeline/ (entire directory — logic merged into papermind/)
+  - rag_pipeline/ (entire directory — logic merged into researchmind/)
     - chunking.py, embedding_model.py, llm.py, pdf_loader.py,
       process_paper.py, prompt.py, rag_cli.py, reranker.py,
       streamlit_app.py, vector_store.py
@@ -42,8 +42,8 @@ FILES REMOVED:
 2. NEW PROJECT STRUCTURE
 ================================================================================
 
-PaperMind/
-├── papermind/                  # Core Python package
+ResearchMind/
+├── researchmind/                  # Core Python package
 │   ├── core/                   # Config, logging, exceptions, schemas
 │   │   ├── config.py           # Pydantic BaseSettings (replaces raw dict)
 │   │   ├── logging.py          # Structured logging (replaces print())
@@ -93,7 +93,7 @@ BEFORE:
   - Different chunk sizes in different files (500, 1000, no overlap, 50% overlap)
 
 AFTER:
-  - papermind/core/config.py: Pydantic BaseSettings class
+  - researchmind/core/config.py: Pydantic BaseSettings class
   - All config loaded from environment variables with .env support
   - Type validation (temperature bounded 0-2, chunk_size > 0, etc.)
   - Single source of truth — no more conflicting parameters
@@ -111,8 +111,8 @@ BEFORE:
   - No way to filter, disable, or redirect output
 
 AFTER:
-  - papermind/core/logging.py: setup_logger() factory
-  - Hierarchical loggers: papermind.ingestion, papermind.retrieval, etc.
+  - researchmind/core/logging.py: setup_logger() factory
+  - Hierarchical loggers: researchmind.ingestion, researchmind.retrieval, etc.
   - Severity levels: DEBUG, INFO, WARNING, ERROR
   - Contextual messages: which file, which stage, how many chunks
   - Optional file-based logging for production
@@ -127,7 +127,7 @@ BEFORE:
   - No way to distinguish error types programmatically
 
 AFTER:
-  - papermind/core/exceptions.py: 8 exception classes
+  - researchmind/core/exceptions.py: 8 exception classes
   - IngestionError, EmbeddingError, RetrievalError, RerankingError,
     GenerationError, AgentError, ConfigurationError, EvaluationError
   - Each maps to a pipeline stage for targeted handling
@@ -143,7 +143,7 @@ BEFORE:
   - process_paper() returns a dict of {question: answer_string}
 
 AFTER:
-  - papermind/core/schemas.py: typed models for every stage
+  - researchmind/core/schemas.py: typed models for every stage
   - DocumentChunk, RetrievedDocument, GenerationResult, AnalysisResult,
     IngestResult, EvalMetrics, QueryRequest, UploadResponse
   - Every pipeline stage has typed inputs and outputs
@@ -160,7 +160,7 @@ BEFORE:
   - Three different LLM clients for the same task
 
 AFTER:
-  - papermind/generation/llm_client.py: single ChatGroq client
+  - researchmind/generation/llm_client.py: single ChatGroq client
   - Singleton caching (model loaded once, reused across calls)
   - generate_response() separates retrieval from generation
   - System/user message pattern instead of raw string prompts
@@ -175,7 +175,7 @@ BEFORE:
   - get_prompt() function mixed retrieval INTO prompt formatting
 
 AFTER:
-  - papermind/generation/prompts.py: PromptTemplate dataclass registry
+  - researchmind/generation/prompts.py: PromptTemplate dataclass registry
   - Each prompt has: name, version, system_prompt, user_template, description
   - Prompt formatting separated from retrieval
   - Three default prompts: paper_qa, paper_analysis, faithfulness_eval
@@ -191,11 +191,11 @@ BEFORE:
   - No planning, no feedback loops, no reasoning structure
 
 AFTER:
-  - papermind/agents/crew.py: 3 specialized CrewAI agents
+  - researchmind/agents/crew.py: 3 specialized CrewAI agents
     1. Research Analyst — extracts contributions and findings
     2. Methodology Expert — evaluates experimental design
     3. Critical Reviewer — identifies limitations (uses context from agents 1+2)
-  - papermind/agents/tools.py: PaperQueryTool wrapping the reranker
+  - researchmind/agents/tools.py: PaperQueryTool wrapping the reranker
   - Sequential process: each agent builds on previous agents' output
   - All agents use Groq via CrewAI's LLM abstraction
 
@@ -206,7 +206,7 @@ AFTER:
 BEFORE: No evaluation of any kind.
 
 AFTER:
-  - papermind/evaluation/evaluator.py: RAGEvaluator class
+  - researchmind/evaluation/evaluator.py: RAGEvaluator class
   - Retrieval metrics: Hit Rate, Mean Reciprocal Rank (MRR)
   - Generation metrics: Faithfulness via LLM-as-judge (Groq)
   - run_eval_suite() for batch evaluation on golden QA pairs
@@ -219,7 +219,7 @@ AFTER:
 BEFORE: No tracing, no observability, no token tracking.
 
 AFTER:
-  - papermind/tracing/langsmith.py: setup_tracing() and get_tracing_status()
+  - researchmind/tracing/langsmith.py: setup_tracing() and get_tracing_status()
   - Environment variable configuration for LangSmith
   - Automatic tracing of ALL LangChain operations:
     - Token usage per LLM call
@@ -304,8 +304,8 @@ BEFORE:
 
 AFTER:
   - Module-level singleton caching for:
-    - Embedding model (papermind/retrieval/embedding.py)
-    - Groq LLM client (papermind/generation/llm_client.py)
+    - Embedding model (researchmind/retrieval/embedding.py)
+    - Groq LLM client (researchmind/generation/llm_client.py)
   - RAGPipeline uses lazy properties (@property) for deferred initialization
   - clear_*_cache() functions for testing/model switching
   - Pipeline.reset() clears pipeline state while preserving model caches
@@ -344,8 +344,8 @@ Key technology decisions:
 ================================================================================
 
 BEFORE:
-  - Monolithic structure: papermind/ package, apps/, tests/ all at root
-  - Streamlit app imported papermind modules directly (tight coupling)
+  - Monolithic structure: researchmind/ package, apps/, tests/ all at root
+  - Streamlit app imported researchmind modules directly (tight coupling)
   - FastAPI app (apps/api.py) existed but was a secondary entry point
   - Single requirements.txt with ALL dependencies (heavy for frontend)
   - Single Dockerfile serving both Streamlit and API
@@ -362,13 +362,13 @@ AFTER:
 18. NEW PROJECT STRUCTURE (Decoupled)
 ================================================================================
 
-PaperMind/
+ResearchMind/
 ├── backend/
 │   ├── main.py                 # FastAPI app with CORS, 6 REST endpoints
 │   ├── requirements.txt        # All ML/RAG dependencies
 │   ├── Dockerfile              # Multi-stage build, exposes port 8000
 │   ├── .env.example            # Backend environment variables
-│   ├── papermind/              # Core Python package (unchanged)
+│   ├── researchmind/              # Core Python package (unchanged)
 │   │   ├── core/               # config, logging, exceptions, schemas
 │   │   ├── ingestion/          # pdf_loader, chunking
 │   │   ├── retrieval/          # embedding, vector_store, reranker
@@ -396,7 +396,7 @@ PaperMind/
 ================================================================================
 
 BEFORE:
-  - apps/api.py: 4 endpoints, imported papermind directly
+  - apps/api.py: 4 endpoints, imported researchmind directly
   - No CORS configuration
   - No runtime configuration endpoint
 
@@ -455,7 +455,7 @@ AFTER:
 ================================================================================
 
 FILES REMOVED:
-  - papermind/ (moved to backend/papermind/)
+  - researchmind/ (moved to backend/researchmind/)
   - apps/ (replaced by backend/main.py + frontend/app.py)
   - tests/ (moved to backend/tests/)
   - pyproject.toml (replaced by per-service requirements.txt)
@@ -524,16 +524,16 @@ WHY: FAISS is in-memory and ephemeral — vectors lost on every restart.
      Pinecone Serverless persists vectors, enables namespace-per-session
      isolation, and requires zero RAM overhead (cloud-hosted).
 
-backend/papermind/retrieval/vector_store.py — FULL REWRITE:
+backend/researchmind/retrieval/vector_store.py — FULL REWRITE:
   - Removed: faiss, langchain-community FAISS, torch
   - Added: pinecone.Pinecone, pinecone.ServerlessSpec, langchain_pinecone.PineconeVectorStore
-  - Index: "papermind" (auto-created if missing), dimension=1024, cosine metric
+  - Index: "researchmind" (auto-created if missing), dimension=1024, cosine metric
   - Spec: ServerlessSpec(cloud="aws", region="us-east-1") — free tier
   - Namespace: session_id — each browser tab is fully isolated
   - Hybrid: PineconeVectorStore (60%) + BM25Retriever (40%) → EnsembleRetriever
 
-backend/papermind/core/config.py:
-  - Added: pinecone_api_key, pinecone_index_name = "papermind"
+backend/researchmind/core/config.py:
+  - Added: pinecone_api_key, pinecone_index_name = "researchmind"
   - Renamed: faiss_top_k → vector_top_k (10), faiss_weight → vector_weight (0.6)
   - Added: bm25_weight = 0.4
   - Removed: embedding_device, normalize_embeddings (no local models)
@@ -546,7 +546,7 @@ backend/requirements.txt:
 backend/.env.example:
   - Added PINECONE_API_KEY and PINECONE_INDEX_NAME fields
 
-backend/papermind/pipeline/rag_pipeline.py:
+backend/researchmind/pipeline/rag_pipeline.py:
   - ingest() now accepts namespace: str parameter (passed as session_id)
   - build_vector_store() call uses new param names (vector_top_k, vector_weight)
 
@@ -620,11 +620,11 @@ AFTER:
   - AnalysisResult now includes structured_output field
 
 FILES CHANGED:
-  - backend/papermind/core/schemas.py: New models added
-  - backend/papermind/generation/json_parser.py: NEW FILE
-  - backend/papermind/generation/__init__.py: Export new functions
-  - backend/papermind/agents/crew.py: Updated prompts + parsing
-  - backend/papermind/core/exceptions.py: Added ParsingError
+  - backend/researchmind/core/schemas.py: New models added
+  - backend/researchmind/generation/json_parser.py: NEW FILE
+  - backend/researchmind/generation/__init__.py: Export new functions
+  - backend/researchmind/agents/crew.py: Updated prompts + parsing
+  - backend/researchmind/core/exceptions.py: Added ParsingError
   - backend/main.py: Include structured_output in API response
   - frontend/app.py: Display structured output in UI cards
 
@@ -651,18 +651,18 @@ AFTER:
   - CitedClaim model links claims to supporting chunk_ids
 
 FILES CHANGED:
-  - backend/papermind/ingestion/chunking.py:
+  - backend/researchmind/ingestion/chunking.py:
     * Added _generate_chunk_id() helper
     * Added _detect_section_title() heuristic
     * All chunks now have chunk_id + section_title metadata
-  - backend/papermind/retrieval/vector_store.py: chunk_id preserved
-  - backend/papermind/pipeline/rag_pipeline.py:
+  - backend/researchmind/retrieval/vector_store.py: chunk_id preserved
+  - backend/researchmind/pipeline/rag_pipeline.py:
     * retrieve() returns chunk_id + section_title in RetrievedDocument
     * query() includes chunk_id in context formatting
-  - backend/papermind/agents/tools.py:
+  - backend/researchmind/agents/tools.py:
     * PaperQueryTool returns chunk_id in retrieval output
     * Updated tool description to explain citation requirements
-  - backend/papermind/generation/prompts.py:
+  - backend/researchmind/generation/prompts.py:
     * paper_qa v1 updated to request chunk_id citations
     * paper_qa v2 added with stricter citation requirements
   - backend/main.py:

@@ -1,5 +1,5 @@
 ﻿"""
-PaperMind â€” FastAPI Backend.
+ResearchMind â€” FastAPI Backend.
 
 Provides HTTP endpoints for the Streamlit frontend (or any client).
 All heavy lifting (ingestion, retrieval, generation, agents) lives here.
@@ -45,20 +45,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from papermind.core.config import Settings, get_settings
-from papermind.core.logging import setup_logger
-from papermind.core.schemas import QueryRequest, UploadResponse, GenerationResult, AnalysisResult, ComparisonResult, SectionAnalysisResult
-from papermind.pipeline.rag_pipeline import RAGPipeline
-from papermind.ingestion.arxiv_search import search_arxiv, download_arxiv_pdf
-from papermind.tracing.langsmith import setup_tracing, get_tracing_status
-from papermind.tracing.metrics import get_metrics_tracker, MetricsContext
+from researchmind.core.config import Settings, get_settings
+from researchmind.core.logging import setup_logger
+from researchmind.core.schemas import QueryRequest, UploadResponse, GenerationResult, AnalysisResult, ComparisonResult, SectionAnalysisResult
+from researchmind.pipeline.rag_pipeline import RAGPipeline
+from researchmind.ingestion.arxiv_search import search_arxiv, download_arxiv_pdf
+from researchmind.tracing.langsmith import setup_tracing, get_tracing_status
+from researchmind.tracing.metrics import get_metrics_tracker, MetricsContext
 
-logger = setup_logger("papermind.api")
+logger = setup_logger("researchmind.api")
 
 # â”€â”€ App Initialization â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 app = FastAPI(
-    title="PaperMind API",
+    title="ResearchMind API",
     description="Research Paper Analysis with RAG and Multi-Agent Systems",
     version="2.0.0",
 )
@@ -312,7 +312,7 @@ async def configure(request: Request, body: ConfigureRequest) -> dict:
 
     setup_tracing(
         api_key=body.langchain_api_key,
-        project="papermind",
+        project="researchmind",
         enabled=bool(body.langchain_api_key),
     )
 

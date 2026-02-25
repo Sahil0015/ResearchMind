@@ -1,6 +1,6 @@
-<div align="center">
+﻿<div align="center">
 
-# 🧠 PaperMind
+# 🧠 ResearchMind
 
 **Production-Grade Research Paper Analysis System**
 
@@ -20,9 +20,9 @@
 
 ---
 
-## Why PaperMind?
+## Why ResearchMind?
 
-Reading research papers is slow. Understanding methodology, evaluating results, and identifying limitations takes hours. PaperMind automates this with a **multi-agent RAG pipeline** — three focused AI agents produce a structured section-based analysis in minutes.
+Reading research papers is slow. Understanding methodology, evaluating results, and identifying limitations takes hours. ResearchMind automates this with a **multi-agent RAG pipeline** — three focused AI agents produce a structured section-based analysis in minutes.
 
 **What makes this different from a typical RAG demo:**
 
@@ -35,9 +35,9 @@ Reading research papers is slow. Understanding methodology, evaluating results, 
 
 ---
 
-## PaperMind vs Standard RAG
+## ResearchMind vs Standard RAG
 
-| Capability | Standard RAG | PaperMind |
+| Capability | Standard RAG | ResearchMind |
 |------------|--------------|----------|
 | **Paper Discovery** | Manual upload only | ArXiv search → browse → one-click index |
 | **Retrieval** | Single dense retriever | Hybrid (Pinecone + BM25) + Cohere reranking |
@@ -170,10 +170,10 @@ Reading research papers is slow. Understanding methodology, evaluating results, 
 ## Project Structure
 
 ```
-PaperMind/
+ResearchMind/
 ├── backend/                        # FastAPI server (all ML + RAG logic)
 │   ├── main.py                     # FastAPI entry point with all endpoints
-│   ├── papermind/                   # Core Python package
+│   ├── researchmind/                   # Core Python package
 │   │   ├── core/                   # Config, logging, exceptions, schemas
 │   │   ├── ingestion/              # PDF loading and chunking
 │   │   ├── retrieval/              # Embedding, vector store, reranker, semantic cache
@@ -214,8 +214,8 @@ PaperMind/
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/PaperMind.git
-cd PaperMind
+git clone https://github.com/YOUR_USERNAME/ResearchMind.git
+cd ResearchMind
 
 # Backend
 cd backend
@@ -249,11 +249,11 @@ LANGCHAIN_API_KEY=your_langsmith_key_here  # optional
 
 ```bash
 # Terminal 1 — Backend (from repo root)
-cd PaperMind/backend
+cd ResearchMind/backend
 python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 
 # Terminal 2 — Frontend (from repo root)
-cd PaperMind/frontend
+cd ResearchMind/frontend
 python -m streamlit run app.py --server.port 8501
 ```
 
@@ -311,7 +311,7 @@ pytest tests/ -v
    - **Build Command:** `pip install -r requirements.txt`
    - **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
 4. Environment variables: `GROQ_API_KEY`, `COHERE_API_KEY`, `LANGCHAIN_API_KEY` (optional)
-5. Deploy → note URL (e.g., `https://papermind-backend.onrender.com`)
+5. Deploy → note URL (e.g., `https://researchmind-backend.onrender.com`)
 
 #### Frontend
 
@@ -334,8 +334,8 @@ pytest tests/ -v
 ### Option B: Docker Compose
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/PaperMind.git
-cd PaperMind
+git clone https://github.com/YOUR_USERNAME/ResearchMind.git
+cd ResearchMind
 echo "GROQ_API_KEY=your_key" >> backend/.env
 echo "COHERE_API_KEY=your_key" >> backend/.env
 docker-compose up --build -d
@@ -346,7 +346,7 @@ curl http://localhost:8000/health
 
 1. Go to [share.streamlit.io](https://share.streamlit.io/)
 2. Select repo → **Main file path:** `frontend/app.py`
-3. Add secret: `BACKEND_URL = "https://papermind-backend.onrender.com"`
+3. Add secret: `BACKEND_URL = "https://researchmind-backend.onrender.com"`
 4. Deploy
 
 > Backend must be deployed separately (Render, Railway, etc.)
@@ -402,7 +402,7 @@ Manual PDF upload requires users to already have a paper downloaded. ArXiv searc
 Automatic token usage tracking, latency monitoring, and trace visualization across all LangChain operations — essential for cost tracking, debugging, and optimization.
 
 ### Why Evaluation Framework?
-Most RAG projects have no way to measure quality. PaperMind includes Hit Rate/MRR for retrieval and LLM-as-judge for faithfulness — enabling data-driven improvements.
+Most RAG projects have no way to measure quality. ResearchMind includes Hit Rate/MRR for retrieval and LLM-as-judge for faithfulness — enabling data-driven improvements.
 
 ---
 
@@ -442,6 +442,6 @@ Most RAG projects have no way to measure quality. PaperMind includes Hit Rate/MR
 
 **Built with ❤️ for the research community**
 
-[⬆ Back to top](#-papermind)
+[⬆ Back to top](#-researchmind)
 
 </div>

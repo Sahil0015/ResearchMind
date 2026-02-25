@@ -1,18 +1,18 @@
-"""
+﻿"""
 Tests for structured JSON output parsing and validation.
 
 NEW FEATURE: Structured JSON Outputs (Schema-Validated)
 """
 
 import pytest
-from papermind.generation.json_parser import (
+from researchmind.generation.json_parser import (
     extract_json_from_text,
     parse_json_output,
     get_repair_prompt,
     parse_json_output_sync,
     merge_structured_outputs,
 )
-from papermind.core.schemas import (
+from researchmind.core.schemas import (
     AgentContributionsOutput,
     AgentMethodologyOutput,
     AgentCritiqueOutput,

@@ -1,3 +1,3 @@
-"""
-PaperMind Backend — tests __init__.
+﻿"""
+ResearchMind Backend — tests __init__.
 """

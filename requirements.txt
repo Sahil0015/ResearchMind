@@ -1,4 +1,4 @@
-# ── PaperMind — Combined Requirements (backend + frontend) ───────────────────
+﻿# ── ResearchMind — Combined Requirements (backend + frontend) ───────────────────
 # For local development. Production uses separate backend/ and frontend/ files.
 
 # ── Core ──────────────────────────────────────────────────────────────────────

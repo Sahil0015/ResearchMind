@@ -1,7 +1,7 @@
-"""
-PaperMind — Streamlit Frontend.
+﻿"""
+ResearchMind — Streamlit Frontend.
 
-A decoupled frontend that communicates with the PaperMind FastAPI backend
+A decoupled frontend that communicates with the ResearchMind FastAPI backend
 via HTTP requests. Contains zero backend logic — all processing happens
 on the backend server.
 
@@ -32,7 +32,7 @@ def _secret(key: str, default: str = "") -> str:
 
 
 # ── Page Config ───────────────────────────────────────────────────────────────
-st.set_page_config(page_title="PaperMind", layout="wide")
+st.set_page_config(page_title="ResearchMind", layout="wide")
 
 
 # ── Session State ─────────────────────────────────────────────────────────────
@@ -597,7 +597,7 @@ def main():
     """Main Streamlit application entry point."""
     init_session_state()
 
-    st.title("PaperMind")
+    st.title("ResearchMind")
     st.caption("Research Paper Analysis with RAG + Multi-Agent Systems")
 
     # Sidebar configuration

@@ -1,4 +1,4 @@
-# PaperMind — Makefile
+﻿# ResearchMind — Makefile
 
 .PHONY: setup run-backend run-frontend test docker-up docker-down lint clean
 
@@ -21,7 +21,7 @@ test:
     cd backend && pytest tests/ -v --tb=short
 
 test-coverage:
-    cd backend && pytest tests/ -v --cov=papermind --cov-report=html
+    cd backend && pytest tests/ -v --cov=researchmind --cov-report=html
 
 # ── Docker ─────────────────────────────────────
 docker-up:
@@ -35,8 +35,8 @@ docker-down:
 
 # ── Utility ────────────────────────────────────
 lint:
-    cd backend && ruff check papermind/ --fix
-    cd backend && ruff format papermind/
+    cd backend && ruff check researchmind/ --fix
+    cd backend && ruff format researchmind/
 
 clean:
     find . -type d -name __pycache__ -exec rm -rf {} +

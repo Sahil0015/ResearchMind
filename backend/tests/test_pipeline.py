@@ -1,5 +1,5 @@
-"""
-Unit tests for PaperMind pipeline components.
+﻿"""
+Unit tests for ResearchMind pipeline components.
 
 Run: pytest tests/ -v
 """
@@ -8,13 +8,13 @@ import pytest
 from unittest.mock import MagicMock, patch
 from pathlib import Path
 
-from papermind.core.config import Settings, get_settings
-from papermind.core.exceptions import (
+from researchmind.core.config import Settings, get_settings
+from researchmind.core.exceptions import (
     IngestionError,
     GenerationError,
-    PaperMindError,
+    ResearchMindError,
 )
-from papermind.core.schemas import (
+from researchmind.core.schemas import (
     DocumentChunk,
     ChunkType,
     RetrievedDocument,
@@ -22,13 +22,13 @@ from papermind.core.schemas import (
     IngestResult,
     EvalMetrics,
 )
-from papermind.generation.prompts import (
+from researchmind.generation.prompts import (
     PromptTemplate,
     register_prompt,
     get_prompt,
     PROMPT_REGISTRY,
 )
-from papermind.evaluation.evaluator import RAGEvaluator
+from researchmind.evaluation.evaluator import RAGEvaluator
 
 
 # ── Config Tests ──────────────────────────────────────────────────────────────
@@ -148,13 +148,13 @@ class TestIngestion:
     """Tests for PDF validation."""
 
     def test_validate_nonexistent_file(self):
-        from papermind.ingestion.pdf_loader import validate_pdf
+        from researchmind.ingestion.pdf_loader import validate_pdf
 
         with pytest.raises(IngestionError, match="File not found"):
             validate_pdf("/nonexistent/path.pdf")
 
     def test_validate_non_pdf(self, tmp_path):
-        from papermind.ingestion.pdf_loader import validate_pdf
+        from researchmind.ingestion.pdf_loader import validate_pdf
 
         txt_file = tmp_path / "test.txt"
         txt_file.write_text("not a pdf")
@@ -200,7 +200,7 @@ class TestEvaluator:
 
     def test_faithfulness_without_llm(self):
         evaluator = RAGEvaluator(llm=None)
-        from papermind.core.exceptions import EvaluationError
+        from researchmind.core.exceptions import EvaluationError
 
         with pytest.raises(EvaluationError, match="LLM required"):
             evaluator.evaluate_faithfulness("q", "ctx", "ans")

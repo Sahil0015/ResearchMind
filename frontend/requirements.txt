@@ -1,3 +1,3 @@
-# PaperMind Frontend — Streamlit
+﻿# ResearchMind Frontend — Streamlit
 streamlit>=1.38.0
 requests>=2.31.0
